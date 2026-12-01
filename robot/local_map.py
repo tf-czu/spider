@@ -7,14 +7,13 @@
   The gridmap is a merge of layers: the current map from the lidar (optionally accumulated) and the
   permanent obstacles (stored in world cells, independent of the robot centered window).
   An obstacle in any layer is an obstacle in the result; permanent layer never changes free cells otherwise.
-          Index i grows along the x axis (forward if heading_aligned, otherwise world x),
+          Index i grows along the x axis (world x),
           index j grows along the y axis (left); the robot is in the middle of the map.
 """
 import logging
 import math
 
 import numpy as np
-from scipy import ndimage
 
 from osgar.lib.quaternion import heading
 from osgar.node import Node
@@ -30,6 +29,26 @@ def shift_array(array, di, dj, fill):
         shifted[max(0, -di):min(n, n - di), max(0, -dj):min(n, n - dj)] = \
             array[max(0, di):min(n, n + di), max(0, dj):min(n, n + dj)]
     return shifted
+
+
+def connected_components(cells):
+    """Split a set of (i, j) cells into groups connected through the 8-neighborhood."""
+    cells = set(cells)
+    groups = []
+    while cells:
+        stack = [cells.pop()]
+        group = []
+        while stack:
+            i, j = stack.pop()
+            group.append((i, j))
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    neighbor = (i + di, j + dj)
+                    if neighbor in cells:
+                        cells.remove(neighbor)
+                        stack.append(neighbor)
+        groups.append(group)
+    return groups
 
 
 def arrow_vector(heading, length):
@@ -50,7 +69,6 @@ class LocalMap(Node):
         self.angle_offset = math.radians(config.get('angle_offset', 0))  # angle of first column (deg)
         self.fov = math.radians(config.get('fov', 360))             # field of view covered by the scan (deg)
         self.flip_scan = config.get('flip_scan', False)             # scan is in the negative direction of rotation
-        self.heading_aligned = config.get('heading_aligned', True)  # x axis of the map = robot heading
         self.accumulate = config.get('accumulate', False)           # keep older measurements
         # bumper segments [x1, y1, x2, y2] in meters relative to the robot center (x forward, y left),
         # the order corresponds to the order of the flags in the bumpers message
@@ -61,7 +79,6 @@ class LocalMap(Node):
         self.detect_permanent = config.get('detect_permanent', False)
         self.min_hits = config.get('min_hits', 30)                # scans with an obstacle in the cell
         self.min_ratio = config.get('min_ratio', 0.8)             # hits / (hits + misses)
-        self.min_duration = config.get('min_duration', 3.0)       # seconds since the first hit
         self.min_cells = config.get('min_cells', 5)               # size of the connected component
         self.analysis_period = config.get('analysis_period', 1.0)  # seconds between analyses
         self.clear_misses = max(1, config.get('clear_misses', 20))  # free observations in a row to forget
@@ -69,7 +86,6 @@ class LocalMap(Node):
         self.hits = np.zeros(shape, dtype=np.int32)
         self.misses = np.zeros(shape, dtype=np.int32)
         self.free_streak = np.zeros(shape, dtype=np.int32)
-        self.first_seen = np.full(shape, np.nan)
         self.stats_origin = None  # integer world cell index of the center of the statistics window
         self.last_analysis = None
 
@@ -80,7 +96,7 @@ class LocalMap(Node):
         # permanent obstacles: world cell index (round(position / cell size)) -> source of the obstacle
         self.permanent = {}
         self.permanent_cells = np.zeros((0, 2), dtype=int)
-        self.history = []  # (grid, heading in map frame) collected only in verbose mode for draw()
+        self.history = []  # (grid, robot yaw) collected only in verbose mode for draw()
 
     def on_pose3d(self, data):
         xyz, quat = data
@@ -153,18 +169,16 @@ class LocalMap(Node):
             del self.permanent[cell]
         self.permanent_cells = np.array(list(self.permanent), dtype=int).reshape(-1, 2)
 
-    def update_stats(self, obs, origin, now):
+    def update_stats(self, obs, origin):
         """Update per cell counters from a world aligned observation (-1 unknown, 0 free, 1 obstacle)."""
         if self.stats_origin is not None and origin != self.stats_origin:
             di, dj = origin[0] - self.stats_origin[0], origin[1] - self.stats_origin[1]
             self.hits = shift_array(self.hits, di, dj, 0)
             self.misses = shift_array(self.misses, di, dj, 0)
             self.free_streak = shift_array(self.free_streak, di, dj, 0)
-            self.first_seen = shift_array(self.first_seen, di, dj, np.nan)
         self.stats_origin = origin
         obstacle = obs == 1
         free = obs == 0
-        self.first_seen[obstacle & np.isnan(self.first_seen)] = now
         self.hits[obstacle] += 1
         self.misses[free] += 1
         self.free_streak[free] += 1
@@ -172,21 +186,18 @@ class LocalMap(Node):
         forget = self.free_streak >= self.clear_misses  # the obstacle is gone, start from scratch
         self.hits[forget] = 0
         self.misses[forget] = 0
-        self.first_seen[forget] = np.nan
 
-    def analyse_stats(self, obs, now):
+    def analyse_stats(self, obs):
         """Promote large stable obstacles to the permanent layer, remove lidar ones confirmed free."""
         origin = self.stats_origin
         half = self.n // 2
         ratio = self.hits / np.maximum(self.hits + self.misses, 1)
-        with np.errstate(invalid='ignore'):
-            stable = (now - self.first_seen) >= self.min_duration  # False for NaN
-        candidate = (obs == 1) & (self.hits >= self.min_hits) & (ratio >= self.min_ratio) & stable
-        labels, _ = ndimage.label(candidate, structure=np.ones((3, 3)))
-        keep = np.bincount(labels.ravel()) >= self.min_cells
-        keep[0] = False
-        cells = np.argwhere(keep[labels]) - half + origin
-        self.add_permanent([c for c in cells if (int(c[0]), int(c[1])) not in self.permanent], 'lidar')
+        candidate = (obs == 1) & (self.hits >= self.min_hits) & (ratio >= self.min_ratio)
+        cells = []
+        for group in connected_components(map(tuple, np.argwhere(candidate).tolist())):
+            if len(group) >= self.min_cells:
+                cells.extend((i - half + origin[0], j - half + origin[1]) for i, j in group)
+        self.add_permanent([c for c in cells if c not in self.permanent], 'lidar')
 
         cleared = []
         for (ci, cj), source in self.permanent.items():
@@ -222,16 +233,13 @@ class LocalMap(Node):
             cells.extend(zip(np.floor(wx / cell + 0.5).astype(int), np.floor(wy / cell + 0.5).astype(int)))
         self.add_permanent(cells, 'bumper')
 
-    def render_permanent(self, x, y, yaw):
+    def render_permanent(self, x, y):
         """Permanent obstacles (1) in the robot centered window, other cells are unknown (-1).
         The cells are transformed directly (not resampled), so thin obstacles cannot disappear."""
         grid = np.full((self.n, self.n), -1, dtype=np.int8)
         cell = self.resolution * 1000
         dx = self.permanent_cells[:, 0] * cell - x
         dy = self.permanent_cells[:, 1] * cell - y
-        if self.heading_aligned:
-            c, s = math.cos(yaw), math.sin(yaw)
-            dx, dy = c * dx + s * dy, -s * dx + c * dy
         i = np.floor(dx / cell + 0.5).astype(int) + self.n // 2
         j = np.floor(dy / cell + 0.5).astype(int) + self.n // 2
         ok = (i >= 0) & (i < self.n) & (j >= 0) & (j < self.n)
@@ -240,55 +248,35 @@ class LocalMap(Node):
 
     def on_scan(self, data):
         if self.pose is None:
-            if self.accumulate or not self.heading_aligned:
-                return  # pose is required
-            x = y = yaw = 0.0
-        else:
-            x, y, yaw = self.pose
+            return  # pose is required
+        x, y, yaw = self.pose
 
         now = self.time.total_seconds() if self.time is not None else 0.0
         observed = None
-        if self.pose is not None and (self.accumulate or self.detect_permanent):
+        if self.accumulate or self.detect_permanent:
             origin = self.window_origin(x, y)
             cell = self.resolution * 1000
             observed = self.scan_to_cells(data, yaw, (x - origin[0] * cell, y - origin[1] * cell))
-        if self.pose is not None and self.detect_permanent:
-            self.update_stats(observed, origin, now)
+        if self.detect_permanent:
+            self.update_stats(observed, origin)
             if self.last_analysis is None:
                 self.last_analysis = now
             elif now - self.last_analysis >= self.analysis_period:
                 self.last_analysis = now
-                self.analyse_stats(observed, now)
+                self.analyse_stats(observed)
 
         if self.accumulate:
-            # world aligned scan, the memory is world aligned too
-            world = self.update_memory(observed, x, y)
-            grid = self.rotate_to_robot(world, yaw) if self.heading_aligned else world
-        elif self.heading_aligned:
-            grid = self.scan_to_cells(data, 0.0)  # robot frame directly
+            grid = self.update_memory(observed, x, y)
         else:
             grid = self.scan_to_cells(data, yaw)
 
-        if len(self.permanent_cells) and self.pose is not None:
-            grid = np.where(self.render_permanent(x, y, yaw) == 1, 1, grid)
+        if len(self.permanent_cells):
+            grid = np.where(self.render_permanent(x, y) == 1, 1, grid)
 
         out = grid.astype(int)
         if self.verbose:
-            self.history.append((out, 0.0 if self.heading_aligned else yaw))
+            self.history.append((out, yaw))
         self.publish('gridmap', out.tolist())
-
-    def rotate_to_robot(self, world, yaw):
-        """Resample world aligned map into the robot frame (nearest neighbour)."""
-        half = self.n // 2
-        idx = np.arange(self.n) - half
-        ii, jj = np.meshgrid(idx, idx, indexing='ij')
-        c, s = math.cos(yaw), math.sin(yaw)
-        wi = np.rint(ii * c - jj * s).astype(int) + half
-        wj = np.rint(ii * s + jj * c).astype(int) + half
-        ok = (wi >= 0) & (wi < self.n) & (wj >= 0) & (wj < self.n)
-        out = np.full((self.n, self.n), -1, dtype=np.int8)
-        out[ok] = world[wi[ok], wj[ok]]
-        return out
 
     def draw(self):
         """

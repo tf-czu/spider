@@ -7,7 +7,7 @@ import numpy as np
 
 from osgar.bus import Bus
 
-from robot.local_map import LocalMap, arrow_vector
+from robot.local_map import LocalMap, arrow_vector, connected_components
 
 
 def make_app(config=None):
@@ -15,6 +15,7 @@ def make_app(config=None):
     app = LocalMap(config=config or {}, bus=bus.handle('app'))
     tester = bus.handle('tester')
     bus.connect('app.gridmap', 'tester.gridmap')
+    app.on_pose3d([[0, 0, 0], [0, 0, 0, 1]])
     return app, tester
 
 
@@ -66,13 +67,7 @@ class TestLocalMap(unittest.TestCase):
         app, tester = make_app({'size': 10, 'resolution': 0.5, 'lidar_range': 4})
         app.on_pose3d(pose)
         app.on_scan(scan)
-        self.assertEqual(grid_of(tester)[14, 10], 1)  # robot frame
-
-        app, tester = make_app({'size': 10, 'resolution': 0.5, 'lidar_range': 4,
-                                'heading_aligned': False})
-        app.on_pose3d(pose)
-        app.on_scan(scan)
-        self.assertEqual(grid_of(tester)[10, 14], 1)  # world frame
+        self.assertEqual(grid_of(tester)[10, 14], 1)  # the robot looks along world y
 
     def test_unknown_cells(self):
         app, tester = make_app({'size': 4, 'resolution': 0.5, 'lidar_range': 1})
@@ -84,6 +79,7 @@ class TestLocalMap(unittest.TestCase):
 
     def test_accumulate_shift(self):
         app, tester = make_app({'size': 10, 'resolution': 0.5, 'lidar_range': 4, 'accumulate': True})
+        app.pose = None
         app.on_scan([0] * 360)
         self.assertTrue(tester.queue.empty())  # no pose yet
         app.on_pose3d([[0, 0, 0], [0, 0, 0, 1]])
@@ -195,17 +191,14 @@ class TestLocalMap(unittest.TestCase):
         app.on_scan([0] * 360)  # the lidar sees free space, the permanent obstacle stays
         self.assertEqual(grid_of(tester)[20 + 4, 20], 1)
 
-    def test_permanent_obstacle_frames(self):
+    def test_permanent_obstacle_with_rotated_robot(self):
         yaw = math.pi / 2
         pose = [[0, 0, 0], [0, 0, math.sin(yaw / 2), math.cos(yaw / 2)]]
-        for heading_aligned, expected in ((True, (20, 20 - 8)), (False, (20 + 8, 20))):
-            app, tester = make_app({'size': 20, 'resolution': 0.5, 'lidar_range': 4,
-                                    'heading_aligned': heading_aligned})
-            app.on_pose3d(pose)
-            app.add_permanent([(8, 0)], 'test')  # world x = 4 m, robot looks along world y
-            app.on_scan([0] * 360)
-            grid = grid_of(tester)
-            self.assertEqual(np.argwhere(grid == 1).tolist(), [list(expected)])
+        app, tester = make_app({'size': 20, 'resolution': 0.5, 'lidar_range': 4})
+        app.on_pose3d(pose)
+        app.add_permanent([(8, 0)], 'test')  # the map is world aligned, the robot yaw does not matter
+        app.on_scan([0] * 360)
+        self.assertEqual(np.argwhere(grid_of(tester) == 1).tolist(), [[28, 20]])
 
     def make_bumper_app(self, **config):
         cfg = {'size': 20, 'resolution': 0.5, 'lidar_range': 4,
@@ -265,6 +258,7 @@ class TestLocalMap(unittest.TestCase):
 
     def test_bumper_without_pose_or_config(self):
         app, tester = make_app({'bumpers': [[1, 0, 1, 0.9]]})
+        app.pose = None
         app.on_bumpers([1])  # unknown position
         self.assertEqual(len(app.permanent), 0)
         app, tester = make_app()
@@ -280,16 +274,13 @@ class TestLocalMap(unittest.TestCase):
         # the robot looks along world y, its left is world -x
         self.assertEqual(set(app.permanent), {(0, 2), (-1, 2), (-2, 2)})
 
-    def test_bumper_in_robot_and_world_frame(self):
+    def test_bumper_in_world_frame(self):
         yaw = math.pi / 2
-        pose = [[0, 0, 0], [0, 0, math.sin(yaw / 2), math.cos(yaw / 2)]]
-        for heading_aligned, expected in ((True, [[22, 20], [22, 21], [22, 22]]),
-                                          (False, [[20, 22], [19, 22], [18, 22]])):
-            app, tester = self.make_bumper_app(heading_aligned=heading_aligned)
-            app.on_pose3d(pose)
-            app.on_bumpers([1, 0])
-            app.on_scan([0] * 360)
-            self.assertEqual(sorted(np.argwhere(grid_of(tester) == 1).tolist()), sorted(expected))
+        app, tester = self.make_bumper_app()
+        app.on_pose3d([[0, 0, 0], [0, 0, math.sin(yaw / 2), math.cos(yaw / 2)]])
+        app.on_bumpers([1, 0])
+        app.on_scan([0] * 360)
+        self.assertEqual(sorted(np.argwhere(grid_of(tester) == 1).tolist()), [[18, 22], [19, 22], [20, 22]])
 
     def test_angle_offset(self):
         # Ouster column 0 points backwards, angle_offset 180 turns it into the rear of the robot
@@ -319,7 +310,7 @@ class TestLocalMap(unittest.TestCase):
 
     def test_static_obstacle_same_world_cell_for_any_heading(self):
         # world fixed obstacle at (4, 0) seen from (0, 0) heading 0, and from (4, -3) heading 90 deg (ahead) and heading 0 (to the left)
-        config = {'size': 20, 'resolution': 0.5, 'lidar_range': 8, 'heading_aligned': False}
+        config = {'size': 20, 'resolution': 0.5, 'lidar_range': 8}
         yaw = math.pi / 2
         views = [([[0, 0, 0], [0, 0, 0, 1]], 0, 4000),
                  ([[4.0, -3.0, 0], [0, 0, math.sin(yaw / 2), math.cos(yaw / 2)]], 0, 3000),
@@ -349,8 +340,19 @@ class TestLocalMap(unittest.TestCase):
         self.assertAlmostEqual(dx, -1)
 
 
-DETECT = {'size': 20, 'resolution': 0.5, 'lidar_range': 8, 'heading_aligned': False,
-          'detect_permanent': True, 'min_hits': 5, 'min_ratio': 0.8, 'min_duration': 1.0,
+class TestConnectedComponents(unittest.TestCase):
+    def test_components(self):
+        self.assertEqual(connected_components([]), [])
+        groups = connected_components([(0, 0), (1, 1), (2, 2), (5, 5), (5, 6), (-3, 4)])
+        self.assertEqual(sorted(sorted(g) for g in groups),
+                         [[(-3, 4)], [(0, 0), (1, 1), (2, 2)], [(5, 5), (5, 6)]])
+
+    def test_gap_separates(self):
+        groups = connected_components([(0, 0), (0, 1), (0, 3)])
+        self.assertEqual(sorted(len(g) for g in groups), [1, 2])
+
+
+DETECT = {'size': 20, 'resolution': 0.5, 'lidar_range': 8, 'detect_permanent': True, 'min_hits': 5, 'min_ratio': 0.8,
           'min_cells': 3, 'analysis_period': 0.5, 'clear_misses': 3}
 
 
@@ -382,9 +384,9 @@ class TestStableObstacles(unittest.TestCase):
 
     def test_stable_wall_promoted(self):
         app, tester = self.make()
-        run_scans(app, tester, [wall_scan()] * 5)
+        run_scans(app, tester, [wall_scan()] * 4)
         self.assertEqual(len(app.permanent), 0)  # too early
-        run_scans(app, tester, [wall_scan()] * 20, 5)
+        run_scans(app, tester, [wall_scan()] * 20, 4)
         self.assertGreaterEqual(len(app.permanent), 3)
         self.assertEqual(set(app.permanent.values()), {'lidar'})
         self.assertIn((8, 0), app.permanent)
