@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "robot": {
+    "modules": {
+      "local_map": {
+        "driver": "robot.local_map:LocalMap",
+        "in": ["scan", "pose3d", "bumpers"],
+        "out": ["gridmap"],
+        "init": {
+          "size": 20,
+          "resolution": 0.2,
+          "lidar_range": 15,
+          "angle_offset": -180,
+          "flip_scan": false,
+          "accumulate": true,
+          "detect_permanent": true,
+          "min_hits": 30,
+          "min_ratio": 0.8,
+          "min_cells": 5,
+          "analysis_period": 1.0,
+          "clear_misses": 20,
+          "bumpers": [[1, 0, 1, 0.9], [1, -0.9, 1, 0]]
+        }
+      }
+    },
+    "links": [
+      ["scan.scan", "local_map.scan"],
+      ["lsqr.pose3d", "local_map.pose3d"],
+      ["receiver.bumpers", "local_map.bumpers"]
+    ]
+  }
+}
