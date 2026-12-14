@@ -3,7 +3,7 @@
   "robot": {
     "modules": {
       "local_map": {
-        "driver": "robot.local_map:LocalMap",
+        "driver": "osgar.proc.local_map:LocalMap",
         "in": ["scan", "pose3d", "bumpers"],
         "out": ["gridmap"],
         "init": {
