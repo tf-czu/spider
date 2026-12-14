@@ -1,0 +1,28 @@
+# Invasive test: path_czu_3.json in planar coordinates around its first waypoint (the origin).
+# Start with: --gps-ref 14.373883685 50.127728698333335
+world:
+  height: 55
+  width: 45
+  step_time: 0.05
+  offset: [-30, -48]
+  collision_mode: stop
+  control_mode: auto
+
+robot:
+  - kinematics: {name: diff}
+    shape: {name: rectangle, length: 2.0, width: 1.8}
+    state: [0, 0, -1.162]  # heading to the second waypoint
+    sensors:
+      - name: lidar2d
+        range_min: 0.8
+        range_max: 15
+        angle_range: 6.283185307179586
+        number: 513
+
+obstacle:
+  - shape: {name: circle, radius: 0.6}
+    state: [2.8, -10.5, 0]
+    static: true
+  - shape: {name: circle, radius: 0.5}
+    state: [-10.5, -31.0, 0]
+    static: true
