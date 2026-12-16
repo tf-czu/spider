@@ -38,8 +38,8 @@ class SimulatorTest(unittest.TestCase):
         sim = Simulator(os.path.join(WORLDS, 'go2point.yaml'))
         msgs = self.run_steps(sim, 2)
         scan = [m for ch, m in msgs if ch == 'scan'][-1]
-        # the circle with r=0.5 at (3, 0.2) is in front of the robot (middle of the scan)
-        self.assertAlmostEqual(scan[256] / 1000, 2.5, delta=0.2)
+        # the post (r=0.4) at (6, 0) is in front of the robot (middle of the scan)
+        self.assertAlmostEqual(scan[256] / 1000, 5.6, delta=0.2)
         self.assertEqual(scan[0], 0)  # nothing behind within 15 m
 
     def test_collision_stops_robot_and_triggers_bumpers(self):
@@ -53,7 +53,7 @@ class SimulatorTest(unittest.TestCase):
                 break
         self.assertTrue(sim.collision)
         self.assertEqual(bumpers[-1], [1, 1])
-        self.assertLess(sim.pose[0], 3.0)
+        self.assertLess(sim.pose[0], 5.0)
 
     def test_gps_and_reset(self):
         from sim.sim_node import Simulator

@@ -4,7 +4,7 @@ Real-time 2D simulator replacing the Spider hardware side of the ZeroMQ link
 (`receiver` = SUB `tcp://127.0.0.1:5555`, `transmitter` = PUB `tcp://127.0.0.1:5556`), so the application
 nodes run unchanged. Requires `ir-sim` (`pip install ir-sim`) and osgar on `PYTHONPATH`.
 
-Go2Point (waypoint [5, 0], obstacles in `worlds/go2point.yaml`):
+Go2Point (waypoint [20, 0], slalom through two rows of posts in `worlds/go2point.yaml`):
 
     export PYTHONPATH=<osgar>:.
     python -m sim.sim_node sim/worlds/go2point.yaml --display      # terminal 1

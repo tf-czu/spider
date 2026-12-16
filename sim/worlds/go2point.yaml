@@ -1,9 +1,12 @@
-# Go2Point test: the waypoint is 5 m ahead of the start (pose3d starts at 0, 0), an obstacle is in the way.
+# Go2Point test: slalom in a 36 x 24 m world, the robot starts at (0, 0) heading +x,
+# the waypoint in the app config is [20, 0].
+# Two rows of posts: the gap in the first row (x=6) is on the left (y ~ 0.4..6.8),
+# the gap in the second row (x=13) is on the right (y ~ -6.8..-0.4). A single obstacle on the side is an example.
 world:
   height: 24
-  width: 30
+  width: 36
   step_time: 0.05
-  offset: [-10, -12]
+  offset: [-8, -12]
   collision_mode: stop
   control_mode: auto
 
@@ -11,7 +14,6 @@ robot:
   - kinematics: {name: diff}
     shape: {name: rectangle, length: 2.0, width: 1.8}
     state: [0, 0, 0]
-
     sensors:
       - name: lidar2d
         range_min: 0.8
@@ -20,9 +22,57 @@ robot:
         number: 513
 
 obstacle:
-  - shape: {name: circle, radius: 0.5}
-    state: [3, 0.2, 0]
+  # row 1, x = 6
+  - shape: {name: circle, radius: 0.4}
+    state: [6, -9.6, 0]
     static: true
-  - shape: {name: rectangle, length: 0.5, width: 4.0}
-    state: [3.5, -3.5, 0]
+  - shape: {name: circle, radius: 0.4}
+    state: [6, -7.68, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [6, -5.76, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [6, -3.84, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [6, -1.92, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [6, 0.0, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [6, 7.2, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [6, 9.6, 0]
+    static: true
+  # row 2, x = 13
+  - shape: {name: circle, radius: 0.4}
+    state: [13, -9.6, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, -7.2, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, 0.0, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, 1.92, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, 3.84, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, 5.76, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, 7.68, 0]
+    static: true
+  - shape: {name: circle, radius: 0.4}
+    state: [13, 9.6, 0]
+    static: true
+  # example of a single obstacle on the side
+  - shape: {name: circle, radius: 1.0}
+    state: [18, 7, 0]
     static: true
