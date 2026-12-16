@@ -11,9 +11,7 @@ robot:
   - kinematics: {name: diff}
     shape: {name: rectangle, length: 2.0, width: 1.8}
     state: [0, 0, 0]
-    goal: [5, 0, 0]
-    plot:
-      show_goal: true
+
     sensors:
       - name: lidar2d
         range_min: 0.8
