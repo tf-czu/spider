@@ -1,5 +1,5 @@
 # Invasive test: path_czu_3.json in planar coordinates around its first waypoint (the origin).
-# Start with: --gps-ref 14.373883685 50.127728698333335
+# GPS reference is in the spider section below.
 world:
   height: 55
   width: 45

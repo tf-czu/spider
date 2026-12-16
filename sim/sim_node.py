@@ -15,6 +15,7 @@ import os
 import time
 
 import numpy as np
+import yaml
 import zmq
 
 from osgar.lib.route import Convertor
@@ -37,6 +38,11 @@ class Simulator:
         import irsim
         self.display = display
         self.env = irsim.make(world, display=display)
+        gps_config = self.load_spider_config(world).get('gps') or {}
+        if gps_ref is None:
+            gps_ref = gps_config.get('ref')
+        if not gps_outages:
+            gps_outages = gps_config.get('outages') or ()
         assert abs(self.env.step_time - STEP) < 1e-9, f"step_time in {world} must be {STEP}"
         self.robot = self.env.robot
         self.rays = rays
@@ -46,6 +52,15 @@ class Simulator:
         self.gps = None if gps_ref is None else Gps(Convertor(tuple(gps_ref)), gps_noise, gps_outages, seed)
         self.bumpers = None
         self.steps = 0
+
+    @staticmethod
+    def load_spider_config(world):
+        """Optional <world>.spider.yaml with settings which ir-sim does not know."""
+        path = os.path.splitext(world)[0] + '.spider.yaml'
+        if not os.path.exists(path):
+            return {}
+        with open(path) as f:
+            return yaml.safe_load(f) or {}
 
     @property
     def sim_time(self):
@@ -143,14 +158,15 @@ def main():
     parser.add_argument('world', help='ir-sim world yaml')
     parser.add_argument('--display', action='store_true', help='show the matplotlib window')
     parser.add_argument('--gps-ref', nargs=2, type=float, metavar=('LON', 'LAT'),
-                        help='geo position of the world origin, enables nmea_data')
+                        help='geo position of the world origin, enables nmea_data (default: gps.ref from <world>.spider.yaml)')
     parser.add_argument('--gps-outage', nargs=2, type=float, action='append', default=[], metavar=('FROM', 'TO'),
-                        help='GPS without fix in the given simulation time interval (s), can be repeated')
+                        help='GPS without fix in the given simulation time interval (s), can be repeated (adds to the world file)')
     parser.add_argument('--duration', type=float, help='stop after the given real time (s)')
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
     sim = Simulator(args.world, display=args.display, gps_ref=args.gps_ref, gps_outages=args.gps_outage)
+    g_logger.info('GPS %s', 'enabled' if sim.gps else 'disabled (no nmea_data!)')
     ZmqBridge(sim).run(args.duration)
 
 

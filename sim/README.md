@@ -10,13 +10,14 @@ Go2Point (waypoint [5, 0], obstacles in `worlds/go2point.yaml`):
     python -m sim.sim_node sim/worlds/go2point.yaml --display      # terminal 1
     python -m osgar.record config/sim-go2point.json --duration 60  # terminal 2
 
-Invasive (`path_czu_3.json`, GPS reference = first waypoint, optional GPS outage):
+Invasive (`path_czu_3.json`; the GPS reference and outages are in `worlds/invasive.spider.yaml`,
+`--gps-ref`/`--gps-outage FROM TO` override/extend them):
 
-    python -m sim.sim_node sim/worlds/invasive.yaml --gps-ref 14.373883685 50.127728698333335 --gps-outage 20 40
+    python -m sim.sim_node sim/worlds/invasive.yaml --gps-outage 20 40
     python -m osgar.record config/sim-invasive.json --duration 150
 
 Sim -> robot channels: `pose2d`, `encoders`, `orientation`, `bumpers`, `scan` (512 rays, mm, 0 = no hit,
-front in the middle), `nmea_data` (only with `--gps-ref`). Robot -> sim: `desired_steering`, `reset`.
+front in the middle), `nmea_data` (only when a GPS reference is set). Robot -> sim: `desired_steering`, `reset`.
 
 Worlds: `step_time` must be 0.05 and the robot needs a `lidar2d` with `number: 513` over 2*pi.
 Tests: `python -m unittest discover -s sim -t .`

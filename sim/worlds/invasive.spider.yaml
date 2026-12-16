@@ -1,0 +1,5 @@
+# Spider specific settings read by sim_node next to invasive.yaml (ir-sim rejects unknown keys in the world file).
+# Enables nmea_data; outages are simulation times in seconds.
+gps:
+  ref: [14.373883685, 50.127728698333335]  # lon, lat of the world origin
+  outages: []
