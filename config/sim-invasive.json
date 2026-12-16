@@ -1,0 +1,112 @@
+{
+  "version": 2,
+  "robot": {
+    "modules": {
+      "app": {
+        "driver": "invasive_control.invasive:Invasive",
+        "in": [
+          "pose3d",
+          "nmea_data",
+          "pose2d",
+          "scan"
+        ],
+        "out": [
+          "desired_steering"
+        ],
+        "init": {
+          "waypoints_file": "invasive_control/data/path_czu_3.json",
+          "required_quality": 4,
+          "straight_dist": 2,
+          "sensor_wait_timeout": 10,
+          "gps_recovery_timeout": 30,
+          "fov_angle": 100,
+          "stop_dist": 1.6,
+          "slow_dist": 3.0,
+          "direction_adherence": 90,
+          "max_obstacle_distance": 4.0,
+          "obstacle_influence": 2.0
+        }
+      },
+      "lsqr": {
+        "driver": "localization:Localization",
+        "in": [
+          "nmea_data",
+          "orientation",
+          "encoders",
+          "pose2d"
+        ],
+        "out": [
+          "pose3d"
+        ],
+        "init": {
+          "algorithm": "lsqr",
+          "enc scale": 0.00218,
+          "window": 2,
+          "prune": 1,
+          "post window": null,
+          "initial angle": 0,
+          "initial scale": 1.0,
+          "initial window": 2.0,
+          "initial dumb distance": 0.01
+        }
+      },
+      "transmitter": {
+        "driver": "osgar.drivers.push:Push",
+        "init": {
+          "pubsub": true,
+          "endpoint": "tcp://127.0.0.1:5556"
+        }
+      },
+      "receiver": {
+        "driver": "osgar.drivers.pull:Pull",
+        "init": {
+          "pubsub": true,
+          "endpoint": "tcp://127.0.0.1:5555",
+          "outputs": [
+            "status",
+            "encoders",
+            "pose2d",
+            "bumpers",
+            "orientation",
+            "scan",
+            "nmea_data"
+          ]
+        }
+      }
+    },
+    "links": [
+      [
+        "app.desired_steering",
+        "transmitter.desired_steering"
+      ],
+      [
+        "receiver.pose2d",
+        "app.pose2d"
+      ],
+      [
+        "receiver.nmea_data",
+        "app.nmea_data"
+      ],
+      [
+        "lsqr.pose3d",
+        "app.pose3d"
+      ],
+      [
+        "receiver.scan",
+        "app.scan"
+      ],
+      [
+        "receiver.encoders",
+        "lsqr.encoders"
+      ],
+      [
+        "receiver.orientation",
+        "lsqr.orientation"
+      ],
+      [
+        "receiver.nmea_data",
+        "lsqr.nmea"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "version": 2,
+  "robot": {
+    "modules": {
+      "app": {
+        "driver": "robot.go2point:Go2Point",
+        "in": [
+          "pose3d",
+          "gridmap"
+        ],
+        "out": [
+          "desired_steering"
+        ],
+        "init": {
+          "waypoint": [
+            20,
+            0
+          ],
+          "speed": 0.5,
+          "resolution": 0.2,
+          "arrival_dist": 0.5,
+          "corridor_width": 2.0,
+          "stop_dist": 1.6,
+          "slow_dist": 3.0,
+          "direction_adherence": 90,
+          "max_obstacle_distance": 4.0,
+          "obstacle_influence": 2.0
+        }
+      },
+      "localization": {
+        "driver": "osgar.drivers.odoimuloc:Localization",
+        "in": [
+          "pose2d",
+          "orientation"
+        ],
+        "out": [
+          "pose3d"
+        ],
+        "init": {}
+      },
+      "local_map": {
+        "driver": "osgar.proc.local_map:LocalMap",
+        "in": [
+          "scan",
+          "pose3d",
+          "bumpers"
+        ],
+        "out": [
+          "gridmap"
+        ],
+        "init": {
+          "size": 20,
+          "resolution": 0.2,
+          "lidar_range": 15,
+          "angle_offset": -180,
+          "flip_scan": false,
+          "accumulate": true,
+          "detect_permanent": true,
+          "min_hits": 30,
+          "min_ratio": 0.8,
+          "min_cells": 5,
+          "analysis_period": 1.0,
+          "clear_misses": 20,
+          "bumpers": [
+            [
+              1,
+              0,
+              1,
+              0.9
+            ],
+            [
+              1,
+              -0.9,
+              1,
+              0
+            ]
+          ]
+        }
+      },
+      "transmitter": {
+        "driver": "osgar.drivers.push:Push",
+        "init": {
+          "pubsub": true,
+          "endpoint": "tcp://127.0.0.1:5556"
+        }
+      },
+      "receiver": {
+        "driver": "osgar.drivers.pull:Pull",
+        "init": {
+          "pubsub": true,
+          "endpoint": "tcp://127.0.0.1:5555",
+          "outputs": [
+            "status",
+            "encoders",
+            "pose2d",
+            "bumpers",
+            "orientation",
+            "scan"
+          ]
+        }
+      }
+    },
+    "links": [
+      [
+        "app.desired_steering",
+        "transmitter.desired_steering"
+      ],
+      [
+        "localization.pose3d",
+        "app.pose3d"
+      ],
+      [
+        "local_map.gridmap",
+        "app.gridmap"
+      ],
+      [
+        "localization.pose3d",
+        "local_map.pose3d"
+      ],
+      [
+        "receiver.bumpers",
+        "local_map.bumpers"
+      ],
+      [
+        "receiver.pose2d",
+        "localization.odom"
+      ],
+      [
+        "receiver.scan",
+        "local_map.scan"
+      ],
+      [
+        "receiver.orientation",
+        "localization.orientation"
+      ]
+    ]
+  }
+}

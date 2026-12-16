@@ -1,0 +1,160 @@
+{
+  "version": 2,
+  "robot": {
+    "modules": {
+
+      "app": {
+          "driver": "robot.go2point:Go2Point",
+          "in": ["pose3d", "gridmap"],
+          "out": ["desired_steering"],
+          "init": {
+            "waypoint": [5, 0],
+            "speed": 0.5,
+            "resolution": 0.2,
+            "arrival_dist": 0.5,
+            "corridor_width": 2.0,
+            "stop_dist": 1.6,
+            "slow_dist": 3.0,
+            "direction_adherence": 90,
+            "max_obstacle_distance": 4.0,
+            "obstacle_influence": 2.0
+          }
+      },
+
+      "localization": {
+        "driver": "osgar.drivers.odoimuloc:Localization",
+        "in": ["pose2d", "orientation"],
+        "out": ["pose3d"],
+        "init": {}
+      },
+
+      "local_map": {
+        "driver": "osgar.proc.local_map:LocalMap",
+        "in": ["scan", "pose3d", "bumpers"],
+        "out": ["gridmap"],
+        "init": {
+          "size": 20,
+          "resolution": 0.2,
+          "lidar_range": 15,
+          "angle_offset": -180,
+          "flip_scan": false,
+          "accumulate": true,
+          "detect_permanent": true,
+          "min_hits": 30,
+          "min_ratio": 0.8,
+          "min_cells": 5,
+          "analysis_period": 1.0,
+          "clear_misses": 20,
+          "bumpers": [[1, 0, 1, 0.9], [1, -0.9, 1, 0]]
+        }
+      },
+
+      "scan": {
+        "driver": "robot.scan3d2scan:Scan3DToScan2D",
+        "in": ["scan3d"],
+        "out": ["scan"],
+        "init": {
+          "lidar_height": 1.3,
+          "slope": 5,
+          "lidar_range": 15,
+          "obstacle_size" : 0.6,
+          "blind_zone": 0.8,
+          "cluster_size": 2,
+          "flip_scan": true
+        }
+},
+
+      "reset": {
+        "driver": "robot.spider_reset:Reset",
+        "init": {}
+      },
+
+       "transmitter": {
+        "driver": "osgar.drivers.push:Push",
+          "init": {
+            "pubsub": true,
+            "endpoint": "tcp://127.0.0.1:5556"
+          }
+      },
+
+      "receiver": {
+        "driver": "osgar.drivers.pull:Pull",
+        "init": {
+          "pubsub": true,
+          "endpoint": "tcp://127.0.0.1:5555",
+          "outputs": [
+            "status", "encoders", "pose2d", "bumpers"
+          ]
+        }
+      },
+
+      "lidar": {
+          "driver": "osgar.drivers.ouster_lidar:OusterLidar",
+          "init": {
+            "lidar_ip": "192.168.1.91",
+            "lidar_mode": "MODE_1024x10",
+            "azimuth_window": null
+          }
+      },
+
+      "imu": {
+          "driver": "imu",
+          "in": ["raw"],
+          "out": ["orientation", "rotation", "data"],
+          "init": {}
+      },
+      "imu_tcp": {
+          "driver": "tcp",
+          "in": ["raw"],
+          "out": ["raw"],
+          "init": {
+              "host": "192.168.1.12",
+              "port": 10002,
+              "bufsize": 2000
+          }
+      },
+
+       "camera_front": {
+          "driver": "osgar.drivers.oak_camera:OakCamera",
+          "init": {
+            "fps": 10,
+            "is_color": true,
+            "cam_id": "192.168.1.62",
+            "color_resolution": "THE_800_P",
+            "color_orientation": "NORMAL"
+          }
+      },
+
+      "rtk_gps": {
+        "driver": "gps",
+        "init": {}
+      },
+      "rtk_gps_serial": {
+        "driver": "serial",
+        "in": ["raw"],
+        "out": ["raw"],
+        "init": {"port": "/dev/ttyACM1", "speed": 115200}
+      }
+
+    },
+    "links": [
+              ["app.desired_steering", "transmitter.desired_steering"],
+              ["localization.pose3d", "app.pose3d"],
+              ["local_map.gridmap", "app.gridmap"],
+
+              ["scan.scan", "local_map.scan"],
+              ["localization.pose3d", "local_map.pose3d"],
+              ["receiver.bumpers", "local_map.bumpers"],
+
+              ["lidar.scan3d", "scan.scan3d"],
+
+              ["reset.reset", "transmitter.reset"],
+
+              ["receiver.pose2d", "localization.odom"],
+              ["imu.orientation", "localization.orientation"],
+
+              ["imu_tcp.raw", "imu.raw"],
+              ["rtk_gps_serial.raw", "rtk_gps.raw"]
+    ]
+  }
+}
